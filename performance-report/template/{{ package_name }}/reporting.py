@@ -18,11 +18,13 @@ from quant_toolbox.data import (
     check_frequency,
     demo_returns,
     infer_frequency,
+    load_csv,
     load_table,
     periods_behind,
     return_notes,
 )
 from quant_toolbox.data.excel import read_workbook
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.report import Document, TextBlock, render_html, render_markdown, to_dict
 from quant_toolbox.report.excel import write_workbook
 
@@ -57,11 +59,18 @@ def load_returns(path: Path, settings: Settings, *, reference: bool = False) -> 
     """
     excel = (settings.reference.excel if reference else None) or settings.excel
     unit = (settings.reference.unit if reference else "") or settings.returns_unit
+    # date_format reads the returns file's CSV dates; a reference file is read as it always was.
+    date_format = "" if reference else settings.date_format
     if path.suffix.lower() in LOADERS:
         table = load_table(path, LOADERS)
     elif path.suffix.lower() in {".xlsx", ".xlsm"}:
         if not path.is_file():
             raise TableError(f"No file at {path}.")
+        if date_format:
+            raise TableError(
+                f"{path.name}: date_format reads the dates of a CSV file; a workbook has its own "
+                "date cells, so remove date_format from config.toml."
+            )
         try:
             table = read_workbook(path, sheet=excel.sheet, header_row=excel.header_row)
         except TableError as error:
@@ -69,6 +78,15 @@ def load_returns(path: Path, settings: Settings, *, reference: bool = False) -> 
                 raise
             # The reference file has its own layout, so point at its own settings.
             raise TableError(str(error).replace("[excel]", "[reference]")) from error
+    elif date_format:
+        if path.suffix.lower() != ".csv":
+            raise TableError(
+                f"{path.name}: date_format reads the dates of a CSV file; use a CSV returns file, "
+                "or remove date_format from config.toml."
+            )
+        if not path.is_file():
+            raise TableError(f"No file at {path}.")
+        table = load_csv(path, date_format=date_format)
     else:
         table = load_table(path)
     if unit == "percent":
@@ -200,8 +218,18 @@ def _periods_statement(periods: Frequency, how: str) -> str:
 
 
 def check_data(table: Table) -> list[str]:
-    """Report gaps inside each book's history and unusually large moves."""
-    return return_notes(table)
+    """Report gaps inside each book's history, unusually large moves, and quality findings."""
+    return return_notes(table) + quality_notes("returns", table, "returns")
+
+
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
 
 
 def build_document(context: Context, tearsheet: str | None = None) -> Document:

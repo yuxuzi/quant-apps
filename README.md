@@ -4,11 +4,11 @@ One customizable application for each stage of a fund's investment process: alph
 
 **This repository is a generated mirror, so please don't send changes here.** The source is
 `src/quant_app_factory/packs/quant-apps` in
-[quant-agent-os](https://github.com/yuxuzi/quant-agent-os), at commit `9145fab6723fb9eea7417588dad4a733171d9d4b`.
+[quant-agent-os](https://github.com/yuxuzi/quant-agent-os), at commit `6164d0fe6747e77f33af4162cb9b23e6d847cdaf`.
 
 ```bash
-uvx pytemplate-uv@latest list-profiles -h yuxuzi/quant-apps@v2.5.8
-uvx pytemplate-uv@latest create my-project -h yuxuzi/quant-apps@v2.5.8 -p alpha-research -y
+uvx pytemplate-uv@latest list-profiles -h yuxuzi/quant-apps@v3.0.0
+uvx pytemplate-uv@latest create my-project -h yuxuzi/quant-apps@v3.0.0 -p alpha-research -y
 ```
 
 `-h` (pytemplate-uv 3.5 or later) reads the commit and digest the hub checked for this tag, and refuses the pack if anything changed.

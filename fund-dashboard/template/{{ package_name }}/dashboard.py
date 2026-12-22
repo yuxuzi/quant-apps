@@ -16,7 +16,15 @@ from typing import Any
 
 import numpy as np
 from quant_toolbox import audit
-from quant_toolbox.data import Table, TableError, demo_returns, infer_frequency, load_table
+from quant_toolbox.data import (
+    Table,
+    TableError,
+    demo_returns,
+    infer_frequency,
+    load_csv,
+    load_table,
+)
+from quant_toolbox.quality import Kind, Subject, run_checks
 from quant_toolbox.report import Document, TextBlock, render_html, to_dict
 
 from . import __version__
@@ -61,7 +69,7 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
         benchmark_name = settings.benchmark or "Index"
         as_of = as_of or table.dates[-1]
     else:
-        table = load_table(base / settings.returns, LOADERS)
+        table = read_returns(base / settings.returns, settings)
         finite = table.values[np.isfinite(table.values)]
         if finite.size and float(finite.min()) < -1.0:
             raise TableError(
@@ -89,7 +97,22 @@ def open_view(settings: Settings, base: Path = Path(), *, as_of: dt.date | None 
     if settings.periods_per_year == 0:
         notes.append(f"{periods} periods a year, read from the dates.")
     notes += unit_note(books)
+    notes += quality_notes("returns", books, "returns")
     return View(books, settings, as_of, periods, benchmark, positions, notes)
+
+
+def read_returns(path: Path, settings: Settings) -> Table:
+    """The returns file: a firm's loader for its suffix, or a CSV read with ``date_format``."""
+    if settings.date_format and path.suffix.lower() not in LOADERS:
+        if path.suffix.lower() != ".csv":
+            raise TableError(
+                f"{path.name}: date_format reads the dates of a CSV file; use a CSV returns file, "
+                "or remove date_format from config.toml."
+            )
+        if not path.is_file():
+            raise TableError(f"No file at {path}.")
+        return load_csv(path, date_format=settings.date_format)
+    return load_table(path, LOADERS)
 
 
 def levels_column(table: Table) -> str | None:
@@ -127,6 +150,16 @@ def unit_note(table: Table) -> list[str]:
         f"The typical size is {typical:.2f} a period, so the unit is ambiguous: read as fractions "
         "(1 = 100%). If they are percent points (1.5 = 1.5%), divide them by 100 first."
     ]
+
+
+def quality_notes(name: str, table: Table, kind: Kind) -> list[str]:
+    """Quant Toolbox's quality findings on ``table``: each message once, ten shown and a count."""
+    found = run_checks(Subject.from_table(name, table, kind))
+    messages = list(dict.fromkeys(finding.message for finding in found.findings))
+    notes = messages[:10]
+    if len(messages) > 10:
+        notes.append(f"{len(messages) - 10} more quality findings on {name} are not shown.")
+    return notes
 
 
 def build_document(view: View, panels: dict[str, Callable[[View], list[Any]]]) -> Document:
